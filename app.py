@@ -269,7 +269,7 @@ def prepare_candidate(name: str, text: str, warning: Optional[str] = None) -> Di
 
 
 def load_sample_into_state():
-    st.session_state.jd_text = SAMPLE_JD
+        st.session_state.jd_text_area = SAMPLE_JD
     st.session_state.candidates = [
         prepare_candidate(name, text, "Synthetic sample resume — demonstration only.")
         for name, text in SAMPLE_CVS.items()
