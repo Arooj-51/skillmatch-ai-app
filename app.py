@@ -447,5 +447,103 @@ with tab_dashboard:
                      range_y=[0, 100], text="Match Score", title="Candidate match score comparison")
         fig.update_layout(showlegend=False, xaxis_title="", yaxis_title="Score (0–100)")
         st.plotly_chart(fig, use_container_width=True)
+        st.markdown("### Candidate screening details")
+        for r in results:
+            with st.expander(f"#{r['rank']} — {r['name']} | {r['score']}/100"):
+                a, b, c = st.columns(3)
+                a.metric("Semantic similarity", f"{r['semantic']:.1f}%")
+                b.metric("Skill overlap", f"{r['overlap']:.1f}%")
+                c.metric("Scoring method", r["method"])
+                st.write("**Matched skills:**", ", ".join(r["matched"]) or "None detected")
+                st.write("**Missing skills:**", ", ".join(r["missing"]) or "None from confirmed list")
+                st.write("**Email / phone:**", r["email"], "·", r["phone"])
+                st.write("**Portfolio links:**", r["links"])
+                st.write("**AI screening explanation:**" if r["ai_used"] else "**Screening explanation:**")
+                st.write(r["explanation"])
+                if r["warning"]:
+                    st.caption(r["warning"])
+                with st.expander("View extracted resume text"):
+                    st.text(r["text"][:12000])
 
+        export_rows = []
+        for r in results:
+            export_rows.append({
+                "Rank": r["rank"],
+                "Candidate Name": r["name"],
+                "Email": r["email"],
+                "Actual Match Score": r["score"],
+                "Semantic Similarity Score": r["semantic"],
+                "Skill Overlap Score": r["overlap"],
+                "Matched Skills": ", ".join(r["matched"]),
+                "Missing Skills": ", ".join(r["missing"]),
+                "Screening Verdict": r["explanation"],
+                "Scoring Method": r["method"],
+            })
+        csv_data = pd.DataFrame(export_rows).to_csv(index=False).encode("utf-8-sig")
+        st.download_button(
+            "⬇️ Download Shortlist (CSV)",
+            data=csv_data,
+            file_name="skillmatch_shortlist.csv",
+            mime="text/csv",
+            type="primary",
+        )
+        st.caption("The CSV contains actual CV-based scores only. What-if scores are never included.")
+
+
+# --------------------------------- Student tab --------------------------------
+with tab_student:
+    st.markdown("### Understand and improve a resume")
+    results = st.session_state.results
+    if not results:
+        st.info("Run a resume match first to explore candidate feedback and the what-if simulator.")
+    else:
+        names = [f"{r['name']} — {r['score']}/100" for r in results]
+        selected_label = st.selectbox("Select a candidate CV", names)
+        selected = results[names.index(selected_label)]
+
+        st.metric("Actual CV match score", f"{selected['score']}/100")
+        st.write("**Matched skills:**", ", ".join(selected["matched"]) or "No confirmed JD skills detected.")
+        st.write("**Missing skills:**", ", ".join(selected["missing"]) or "No missing skills from the confirmed list.")
+        st.markdown("**Feedback and explanation**")
+        st.write(selected["explanation"])
+
+        st.markdown("### What-if skill-gap simulator")
+        st.warning("SIMULATED — NOT THE CANDIDATE'S ACTUAL CV SCORE. Selecting a skill here does not add it to the real resume.")
+        if selected["missing"]:
+            picked = st.multiselect(
+                "Choose skills the candidate hypothetically acquires and can later demonstrate with evidence",
+                options=selected["missing"],
+                default=[],
+            )
+            simulated_overlap = (
+                (len(selected["matched"]) + len(picked)) / max(1, len(st.session_state.jd_skills))
+            ) * 100
+            simulated_score = round(
+                SKILL_WEIGHTS["semantic"] * selected["semantic"]
+                + SKILL_WEIGHTS["skills"] * simulated_overlap
+            )
+            delta = simulated_score - selected["score"]
+            x, y, z = st.columns(3)
+            x.metric("Current actual score", f"{selected['score']}/100")
+            y.metric("Simulated score", f"{simulated_score}/100")
+            z.metric("Hypothetical improvement", f"{delta:+d} points")
+            if picked:
+                st.success("Hypothetical skills added: " + ", ".join(picked))
+            st.caption("The semantic component is unchanged. Only the skill-overlap component changes in this transparent simulation.")
+        else:
+            st.success("No missing skills were identified from the confirmed JD skill list.")
+
+        st.markdown("### Practical next steps")
+        if selected["missing"]:
+            for skill in selected["missing"][:6]:
+                st.write(f"- Build a small project or complete a course involving **{skill}**, then add truthful evidence to the CV.")
+        else:
+            st.write("- Keep project descriptions specific: explain the problem, tools used, your contribution, and measurable outcome.")
+        st.write("- Add links to working GitHub repositories or a portfolio when available.")
+        st.write("- Tailor the experience and project bullets to the role, without adding skills you cannot demonstrate.")
+
+
+# ---------------------------------- Footer ------------------------------------
+st.divider()
+st.caption("SkillMatch AI is a human-in-the-loop screening assistant. Scores are heuristic indicators, not hiring decisions or validated predictions. Always review the original CV and verify candidate claims.")
       
